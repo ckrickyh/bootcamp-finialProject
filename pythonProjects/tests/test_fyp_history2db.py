@@ -70,6 +70,47 @@ class FYPHistory2DBTests(unittest.TestCase):
         )
         engine.dispose.assert_called_once_with()
 
+    def test_write_audit_log_skips_when_azure_sql_url_missing(self):
+        with patch.dict("os.environ", {}, clear=True):
+            with patch.object(FYPHistory2DB, "create_engine") as create_engine:
+                FYPHistory2DB.write_audit_log(60, 1.25, "SUCCESS")
+        create_engine.assert_not_called()
+
+    def test_write_audit_log_inserts_summary_and_disposes_engine(self):
+        conn = Mock()
+        begin_cm = Mock()
+        begin_cm.__enter__ = Mock(return_value=conn)
+        begin_cm.__exit__ = Mock(return_value=False)
+        engine = Mock()
+        engine.begin.return_value = begin_cm
+
+        with patch.dict("os.environ", {"AZURE_SQL_URL": "mssql+pymssql://test"}):
+            with patch.object(FYPHistory2DB, "create_engine", return_value=engine) as create_engine:
+                FYPHistory2DB.write_audit_log(60, 1.236, "SUCCESS")
+
+        create_engine.assert_called_once_with(
+            "mssql+pymssql://test",
+            connect_args={"login_timeout": 60},
+        )
+        conn.execute.assert_called_once()
+        params = conn.execute.call_args.args[1]
+        self.assertEqual(params["job_name"], "FYPHistory2DB")
+        self.assertEqual(params["records_processed"], 60)
+        self.assertEqual(params["duration_seconds"], 1.24)
+        self.assertEqual(params["status"], "SUCCESS")
+        self.assertIsNone(params["error_message"])
+        engine.dispose.assert_called_once_with()
+
+    def test_write_audit_log_swallows_connection_error(self):
+        engine = Mock()
+        engine.begin.side_effect = RuntimeError("timeout")
+
+        with patch.dict("os.environ", {"AZURE_SQL_URL": "mssql+pymssql://test"}):
+            with patch.object(FYPHistory2DB, "create_engine", return_value=engine):
+                FYPHistory2DB.write_audit_log(0, 5.0, "FAILED", "boom", retry_delay=0)
+
+        engine.dispose.assert_called_once_with()
+
 
 if __name__ == "__main__":
     unittest.main()

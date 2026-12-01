@@ -1,10 +1,11 @@
 import datetime
 import os
 from pathlib import Path
+import time
 
 import pandas as pd
 import requests
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 
 
 CURRENT_DIR = Path(__file__).resolve().parent
@@ -108,16 +109,81 @@ def write_to_database(history, logos, database_url):
         engine.dispose()
 
 
+def write_audit_log(
+    records_processed: int,
+    duration_seconds: float,
+    status: str,
+    error_message: str | None = None,
+    max_attempts: int = 3,
+    retry_delay: float = 10.0,
+):
+    """Write a single execution summary row to Azure SQL when AZURE_SQL_URL is configured."""
+    azure_sql_url = os.getenv("AZURE_SQL_URL")
+    if not azure_sql_url:
+        return
+
+    engine = create_engine(
+        azure_sql_url,
+        connect_args={"login_timeout": 60},
+    )
+    payload = {
+        "job_name": "FYPHistory2DB",
+        "records_processed": records_processed,
+        "duration_seconds": round(duration_seconds, 2),
+        "status": status,
+        "error_message": error_message,
+    }
+    try:
+        for attempt in range(1, max_attempts + 1):
+            try:
+                with engine.begin() as conn:
+                    conn.execute(
+                        text(
+                            """
+                            INSERT INTO sync_audit_log
+                                (job_name, records_processed, duration_seconds, status, error_message)
+                            VALUES
+                                (:job_name, :records_processed, :duration_seconds, :status, :error_message)
+                            """
+                        ),
+                        payload,
+                    )
+                return
+            except Exception as exc:
+                if attempt == max_attempts:
+                    # Keep the primary Neon sync workflow green even if Azure SQL is paused or unreachable.
+                    print(f"Warning: failed to write audit log to Azure SQL: {exc}")
+                    return
+                if retry_delay > 0:
+                    time.sleep(retry_delay)
+    finally:
+        engine.dispose()
+
+
 def main():
     from dotenv import load_dotenv
 
     load_dotenv(dotenv_path=CURRENT_DIR.parent / ".env")
-    database_url = get_database_url()
-    history = fetch_history()
-    logos = load_stock_logos()
-    history, logos = prepare_database_frames(history, logos)
-    write_to_database(history, logos, database_url)
-    print(f"Completed! {len(history)} history rows written.")
+    start_time = time.monotonic()
+    records_processed = 0
+    status = "SUCCESS"
+    error_message = None
+
+    try:
+        database_url = get_database_url()
+        history = fetch_history()
+        logos = load_stock_logos()
+        history, logos = prepare_database_frames(history, logos)
+        write_to_database(history, logos, database_url)
+        records_processed = len(history)
+        print(f"Completed! {records_processed} history rows written.")
+    except Exception as exc:
+        status = "FAILED"
+        error_message = str(exc)
+        raise
+    finally:
+        duration_seconds = time.monotonic() - start_time
+        write_audit_log(records_processed, duration_seconds, status, error_message)
 
 
 if __name__ == "__main__":

@@ -24,4 +24,5 @@ jobs:
       - name: Fetch and write stock history
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          AZURE_SQL_URL: ${{ secrets.AZURE_SQL_URL }}
         run: python pythonProjects/FYPHistory2DB.py
