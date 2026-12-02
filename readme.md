@@ -1,7 +1,7 @@
 -- **Click the image** to view the video demonstration --
 [![App Preview](projectPreview/FinalProject-StockHeatmapPost.png)](https://vimeo.com/manage/videos/1115271799)
 
-US Stock Heatmap Link: https://ui-app.blackstone-fcaa9eac.westus2.azurecontainerapps.io/us/heatmap<br>
+US Stock Heatmap Link: https://ui-app.happydesert-1c704506.westus2.azurecontainerapps.io/us/heatmap<br>
 Video Back-End Demonstration: https://vimeo.com/manage/videos/1115271799<br>
 
 ## Azure Cloud Deployment Experience
@@ -32,7 +32,7 @@ This work gave me hands-on experience with container-based cloud deployment and 
    ```
 4. Access the application:
    - Local development: http://localhost:8102/us/heatmap
-   - Cloud production (Azure Container Apps): https://ui-app.blackstone-fcaa9eac.westus2.azurecontainerapps.io/us/heatmap
+   - Cloud production (Azure Container Apps): https://ui-app.happydesert-1c704506.westus2.azurecontainerapps.io/us/heatmap
 
 **Final Project: Stock Heatmap Application**
 =================================

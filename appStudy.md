@@ -1,6 +1,6 @@
-# Azure Container Apps 微服務部署完整指南
+# Azure Container Apps Microservice Deployment Guide
 
-本指南詳述如何將本專案的三層 Java Spring Boot 微服務（`data-supplier`、`stock-data`、`ui`）打包為容器映像檔，推送至 Docker Hub，並部署至 Azure Container Apps（ACA）環境。Docker Compose 僅供本機開發使用，不會直接上傳或執行於 ACA。
+文件詳述如何將本專案的三層 Java Spring Boot 微服務（`data-supplier`、`stock-data`、`ui`）打包為容器映像檔，推送至 Docker Hub，並部署至 Azure Container Apps（ACA）環境。Docker Compose 僅供本機開發使用，不會直接上傳或執行於 ACA。
 
 - App Link: https://ui-app.happydesert-1c704506.westus2.azurecontainerapps.io/us/heatmap
 - Subscription ID: `7abd5073-c1ef-4c1e-9068-4ad08fabb9e2`
@@ -16,22 +16,22 @@
 * **Docker Desktop**：映像檔打包與上傳所需（若在 Apple Silicon Mac 上執行，映像檔需指定編譯為 `linux/amd64`）。
 
 ### 2. Secrets 與環境變數
-不要把 Finnhub、Neon、Upstash 或本機資料庫密碼寫入程式碼、映像檔或文件。本機開發時，將以下變數放在根目錄、已加入 `.gitignore` 的 `.env`，並確認該檔沒有被提交：
+勿上傳 Finnhub、Neon、Upstash 或本機資料庫密碼寫入程式碼、映像檔或文件。本機開發時，將以下變數放在根目錄、已加入 `.gitignore` 的 `.env`，並確認該檔沒有被提交：
 
 * `LOCAL_DB_PASSWORD`
-* `FINNHUB_QUOTE_API_KEY_1` 至 `FINNHUB_QUOTE_API_KEY_4`
+* `FINNHUB_QUOTE_API_KEY_1` 至 `FINNHUB_QUOTE_API_KEY_5`
 * `FINNHUB_HISTORY_API_KEY_1` 至 `FINNHUB_HISTORY_API_KEY_5`
 
 部署至 Azure Container Apps 時，在各 Container App 的 **Secrets** 設定秘密值，再以 `secretref:<secret-name>` 將秘密注入對應環境變數。不要把秘密值直接放入 CLI 命令或映像檔。
 
 建立 Container App 時，請先在 Azure Portal 的建立流程中設定 Secrets，再建立下方的環境變數參照。已存在的 app 則可先在其 **Secrets** 頁面新增秘密，再套用新的 revision。
 
-* `data-supplier-app`：`finnhub-quote-api-key-1` 至 `finnhub-quote-api-key-4`、`finnhub-history-api-key-1` 至 `finnhub-history-api-key-5`
+* `data-supplier-app`：`finnhub-quote-api-key-1` 至 `finnhub-quote-api-key-5`、`finnhub-history-api-key-1` 至 `finnhub-history-api-key-5`
 * `stock-data-app` 與 `ui-app`：`neon-db-url`、`neon-db-password`
 * `stock-data-app`：`upstash-redis-host`、`upstash-redis-password`
 
-### 3. Azure 帳號與登錄庫設定
-以下為選用的舊版 ACR 流程；目前部署使用 Docker Hub 公開映像檔，因此可略過本節與 ACR 登入步驟：
+### 3. 登錄庫設定（舊版 ACR 流程）
+目前部署使用 Docker Hub 公開映像檔，不需要執行以下 ACR 指令。只有在改用 Azure Container Registry（ACR）時才參考本節：
 
 ```bash
 # 檢查現有 ACR 清單
@@ -49,10 +49,10 @@ az acr login --name acrstock2504
 
 ---
 
-## 二、 階段一：Maven 編譯與 Docker 映像檔建置
+## 二、 階段一：編譯、建置並推送 Docker Hub 映像
 
 ### 1. 本機 Maven 編譯 JAR 檔
-在各模組根目錄中執行打包，略過單元測試以加快建置流程：
+在專案根目錄執行以下指令，略過單元測試以加快建置流程：
 
 ```bash
 # 編譯 data-supplier
@@ -65,25 +65,29 @@ cd stock-data && mvn clean package -DskipTests && cd ..
 cd ui && mvn clean package -DskipTests && cd ..
 ```
 
-### 2. 建置跨平台 Docker 映像檔
-Azure Container Apps 運行於 x86_64（`linux/amd64`）架構。若在 macOS Apple Silicon（M 系列晶片）建置，必須加入 `--platform linux/amd64`：
+### 2. 建置 Docker Hub 映像檔
+Azure Container Apps 運行於 x86_64（`linux/amd64`）架構。若在 macOS Apple Silicon（M 系列晶片）建置，請加入 `--platform linux/amd64`。以下使用版本 `0.0.7` 作為範例：
 
 ```bash
 # 建置 data-supplier 映像檔
-docker build --platform linux/amd64 -t acrstock2504.azurecr.io/data-supplier:0.0.1 -f data-supplier/Dockerfile data-supplier/
+docker build --platform linux/amd64 -t rickycolab/data-supplier:0.0.7 -f data-supplier/Dockerfile data-supplier/
 
 # 建置 stock-data 映像檔
-docker build --platform linux/amd64 -t acrstock2504.azurecr.io/stock-data:0.0.3 -f stock-data/Dockerfile stock-data/
+docker build --platform linux/amd64 -t rickycolab/stock-data:0.0.7 -f stock-data/Dockerfile stock-data/
 
 # 建置 ui 映像檔
-docker build --platform linux/amd64 -t acrstock2504.azurecr.io/ui:0.0.3 -f ui/Dockerfile ui/
+docker build --platform linux/amd64 -t rickycolab/ui:0.0.7 -f ui/Dockerfile ui/
 ```
 
-### 3. 推送映像檔至 Azure Container Registry
+### 3. 推送映像檔至 Docker Hub
+登入 Docker Hub（若尚未登入）；命令會提示輸入密碼或 access token，不要將 token 寫在命令中：
+
 ```bash
-docker push acrstock2504.azurecr.io/data-supplier:0.0.1
-docker push acrstock2504.azurecr.io/stock-data:0.0.3
-docker push acrstock2504.azurecr.io/ui:0.0.3
+docker login --username rickycolab
+
+docker push rickycolab/data-supplier:0.0.7
+docker push rickycolab/stock-data:0.0.7
+docker push rickycolab/ui:0.0.7
 ```
 
 ---
@@ -191,134 +195,83 @@ az containerapp create \
 
 ---
 
-### 5. 日常程式碼變更與更新現有 App（ACR 舊版 Update SOP）
+### 5. 日常程式碼變更與更新現有 App（Docker Hub）
 
-當本地程式碼（例如前端 JavaScript、頁面或後端 Service）修改後，請依循以下標準作業程序更新至 Azure Container Apps：
+程式碼修改後，依序執行「編譯 → 建置映像 → 推送至 Docker Hub → 更新 Azure Container Apps → 驗證」。以下以更新 `ui` 為例，版本 `0.0.8` 請替換為尚未使用的新 tag。Docker Hub repository 必須為公開，Azure Container Apps 才能直接拉取映像。
 
-#### 步驟 1：本機登入 ACR
+#### 步驟 1：編譯修改的模組
 ```bash
-az acr login --name acrstock2504
+mvn -f ui/pom.xml clean package -DskipTests
 ```
 
-#### 步驟 2：重新編譯修改的模組（以 `ui` 為例）
-```bash
-cd ui && mvn clean package -DskipTests && cd ..
-```
-*(若修改的是 `stock-data`，則執行 `cd stock-data && mvn clean package -DskipTests && cd ..`)*
+若修改的是 `data-supplier` 或 `stock-data`，分別執行：
 
-#### 步驟 3：建置跨平台映像檔並推送到 ACR（建議版本號遞增）
 ```bash
-# 建置 linux/amd64 映像檔（以版本 0.0.4 為例）
-docker build --platform linux/amd64 -t acrstock2504.azurecr.io/ui:0.0.4 -f ui/Dockerfile ui/
-
-# 推送至 ACR
-docker push acrstock2504.azurecr.io/ui:0.0.4
+mvn -f data-supplier/pom.xml clean package -DskipTests
+mvn -f stock-data/pom.xml clean package -DskipTests
 ```
 
-#### 步驟 4：更新 Azure Container App 映像檔
-執行更新後，Azure 會自動建立新的 Revision，並以零停機時間（Rolling update）切換流量：
+#### 步驟 2：建置並推送映像至 Docker Hub
+若尚未登入，先執行 `docker login --username rickycolab`。Apple Silicon Mac 建置時請指定 `linux/amd64`：
 
 ```bash
-# 1. 僅更新映像檔（既有環境變數會自動保留）
+docker build --platform linux/amd64 -t rickycolab/ui:0.0.8 -f ui/Dockerfile ui/
+docker push rickycolab/ui:0.0.8
+```
+
+更新其他服務時，將映像名稱與 Dockerfile 路徑換成 `data-supplier` 或 `stock-data`，並為每次程式碼變更使用新的版本 tag。
+
+#### 步驟 3：更新 Azure Container App
+指定新 tag 後，Azure Container Apps 會拉取映像並建立新的 revision；既有環境設定會保留：
+
+```bash
 az containerapp update \
   --name ui-app \
   --resource-group resource \
   --image docker.io/rickycolab/ui:0.0.8
-
-# 2. 若需同時更新環境變數（例如 BASE_URL）：
-az containerapp update \
-  --name ui-app \
-  --resource-group resource \
-  --image docker.io/rickycolab/ui:0.0.8 \
-  --set-env-vars BASE_URL="https://ui-app.happydesert-1c704506.westus2.azurecontainerapps.io"
 ```
 
-#### 步驟 5：驗證最新版本狀態
+若同時需要修改環境變數，請使用 Azure Container Apps 的環境變數設定；敏感值仍須使用已建立的 Secret references，不要直接放入命令。
+
+#### 步驟 4：驗證 revision 與服務
 ```bash
-# 檢查 Revision 列表與運行狀態
 az containerapp revision list --name ui-app --resource-group resource -o table
 ```
 
-### 6. Docker Hub 更新流程（公開映像）
-若改用 Docker Hub 公開映像而非 ACR (Azure Container Registry)，使用新的版本 tag（以下以 `0.0.7` 為例；之後每次更新請遞增版本）。這些命令會使用目前工作目錄的程式碼；Docker Hub push 不要求先 commit Git。
-
-先確認 Azure Container Apps 已設定本指南前述的 secrets，以及各 App 對應的 Secret references。不要將金鑰寫入 Dockerfile、映像、`.env` 提交內容或 CLI 命令列。
-
-`.env` 和 `docker-compose.yml`僅供本機開發；Docker Compose 不會上傳到 ACA，也不會自動轉換成 Azure 的 Secrets 或 Environment variables。每個 Azure Container App 都必須在 Portal 或 CLI 中獨立設定。
-
-#### 步驟 1：登入 Docker Hub 並打包三個服務
-`docker login` 會提示輸入 Docker Hub 密碼或 access token；不要將 token 寫在命令中。
-
-```bash
-docker login --username rickycolab
-
-mvn -f data-supplier/pom.xml clean package -DskipTests
-mvn -f stock-data/pom.xml clean package -DskipTests
-mvn -f ui/pom.xml clean package -DskipTests
-```
-
-#### 步驟 2：建置並推送映像
-Apple Silicon Mac 請指定 `linux/amd64`，以符合 Azure Container Apps 的執行架構：
-
-```bash
-docker build --platform linux/amd64 -t rickycolab/data-supplier:0.0.7 -f data-supplier/Dockerfile data-supplier/
-docker build --platform linux/amd64 -t rickycolab/stock-data:0.0.7 -f stock-data/Dockerfile stock-data/
-docker build --platform linux/amd64 -t rickycolab/ui:0.0.7 -f ui/Dockerfile ui/
-
-docker push rickycolab/data-supplier:0.0.7
-docker push rickycolab/stock-data:0.0.7
-docker push rickycolab/ui:0.0.7
-```
-
-#### 步驟 3：讓 Azure Container Apps 使用 Docker Hub 映像
-以下 repository 是公開的，Azure 可直接拉取映像。`data-supplier-app` 的 secret references 必須先在 Azure 設定完成：
-
-```bash
-az containerapp update \
-  --name data-supplier-app \
-  --resource-group resource \
-  --image docker.io/rickycolab/data-supplier:0.0.7 \
-  --set-env-vars \
-    FINNHUB_QUOTE_API_KEY_1=secretref:finnhub-quote-api-key-1 \
-    FINNHUB_QUOTE_API_KEY_2=secretref:finnhub-quote-api-key-2 \
-    FINNHUB_QUOTE_API_KEY_3=secretref:finnhub-quote-api-key-3 \
-    FINNHUB_QUOTE_API_KEY_4=secretref:finnhub-quote-api-key-4 \
-    FINNHUB_HISTORY_API_KEY_1=secretref:finnhub-history-api-key-1 \
-    FINNHUB_HISTORY_API_KEY_2=secretref:finnhub-history-api-key-2 \
-    FINNHUB_HISTORY_API_KEY_3=secretref:finnhub-history-api-key-3 \
-    FINNHUB_HISTORY_API_KEY_4=secretref:finnhub-history-api-key-4 \
-    FINNHUB_HISTORY_API_KEY_5=secretref:finnhub-history-api-key-5
-
-az containerapp update \
-  --name stock-data-app \
-  --resource-group resource \
-  --image docker.io/rickycolab/stock-data:0.0.7
-
-az containerapp update \
-  --name ui-app \
-  --resource-group resource \
-  --image docker.io/rickycolab/ui:0.0.7
-```
-
-更新映像會建立新的 revision；既有 Azure 網址與未指定的環境設定會保留。確認 revisions 狀態正常後，再測試 `/us/heatmap` 和歷史圖：
-
-```bash
-az containerapp revision list --name data-supplier-app --resource-group resource -o table
-az containerapp revision list --name stock-data-app --resource-group resource -o table
-az containerapp revision list --name ui-app --resource-group resource -o table
-```
+更新其他 Container App 時，將 App 名稱和映像路徑分別替換為 `data-supplier-app`／`rickycolab/data-supplier` 或 `stock-data-app`／`rickycolab/stock-data`。確認 revision 正常後，再測試 `/us/heatmap` 和歷史圖。
 
 ---
 
-## 四、 微服務內部服務發現（Service Discovery）核心機制
+## 四、 微服務之間如何互相找到並連線
 
-1. **ACA 內部 DNS 與 Envoy Proxy**：
-   * 在同一個 Managed Environment 下，容器可直接透過容器名稱（如 `http://data-supplier-app` 或 `http://stock-data-app`）通訊。
-   * **關鍵差異**：內部 Ingress 預設由 Envoy 代理接聽 HTTP **Port 80**，再自動轉發給容器本身的 Target Port（如 8090 或 8091）。因此微服務間互相呼叫時，連接埠請指向 `80`。
-2. **Spring Boot 動態組態支援**：
-   * `ProviderServiceImpl.java` 與 `UiServiceImpl.java` 透過 `@Value("${service.xxx.host}")` 與 `@Value("${service.xxx.port}")` 注入主機與連接埠。
-   * 本地環境（`localhost`）：使用 `8090` 與 `8091`。
-   * 雲端環境（`remote`）：自動對應至 `80`。
+### 先分清楚兩種連接埠
+
+* **Target Port（容器埠）**：Spring Boot 程式實際監聽的埠。本專案的 `data-supplier-app` 是 `8090`，`stock-data-app` 是 `8091`。
+* **呼叫用的埠**：另一個 Container App 發 HTTP 請求時連去的埠。在 ACA 同一個 Managed Environment 內，若目標 App 開啟了 Ingress，呼叫會先到 ACA 的入口，再由 **Envoy**（ACA 用來接收和轉送網絡請求的代理程式，可想像成把請求帶到正確容器的接待員）轉送到該 App 的 Target Port。本專案的雲端呼叫設定使用 `80`。
+
+換句話說，`80` **不是**把 Spring Boot 改成監聽 80；它是 ACA 的入口。以 `ui-app` 呼叫 `stock-data-app` 為例：
+
+```text
+ui-app
+  └─ HTTP 呼叫 http://stock-data-app:80
+       └─ ACA / Envoy 轉送至 stock-data-app 容器的 8091
+```
+
+`stock-data-app` 呼叫 `data-supplier-app` 也是相同原理：
+
+```text
+stock-data-app
+  └─ HTTP 呼叫 http://data-supplier-app:80
+       └─ ACA / Envoy 轉送至 data-supplier-app 容器的 8090
+```
+
+### 本機與 ACA 的設定差異
+
+* 本機 Docker Compose 的容器之間直接互叫：`data-supplier-app:8090`、`stock-data-app:8091`。Compose 對外映射的 `8100`／`8101` 是給主機存取用，不是容器之間互叫時使用。
+* ACA 部署時，建立 App 的 `--target-port` 仍分別設為 `8090` 和 `8091`；呼叫端則使用服務名稱及埠 `80`。
+* `ProviderServiceImpl.java` 和 `UiServiceImpl.java` 透過 `@Value` 讀取主機與連接埠設定。`@Value` 是 Spring Boot 用來把設定值（例如 application.yml 或環境變數）放入 Java 欄位的註解；例如 `@Value("${service.stock-data.port:8091}")` 會讀取 `service.stock-data.port`，若沒有設定則使用冒號後的預設值 `8091`。部署指令分別傳入 `DATA_SUPPLIER_PORT=80` 和 `STOCK_DATA_PORT=80`；`EXTERNAL_IP=remote` 是用來啟用雲端 Spring profile，**它本身不會自動把連接埠改成 80**。
+
+相關設定可查看 `stock-data/src/main/resources/application.yml`、`ui/src/main/resources/application.yml`，以及兩個服務類別中的 `@Value` 設定。
 
 ---
 
@@ -380,10 +333,10 @@ az containerapp update --name data-supplier-app --resource-group resource --min-
 * **錯誤現象**：前端 `ui-app` 呼叫後端 `stock-data-app` 時發生 `Connection Refused` 或請求超時（Timeout 60s）。
 * **原因分析**：
   * 在本地 Docker Compose 中，微服務間可直接存取 `http://stock-data-app:8091`。
-  * 在 Azure Container Apps 中，內部 Ingress 是由環境內建的 **Envoy 反向代理**統一接聽 **Port 80**，再由 Envoy 轉發至容器設定的 Target Port（8091）。若程式碼硬編碼指定 `port(8091)`，流量將無法打通 Envoy 代理。
+  * 在 Azure Container Apps 中，若目標 App 開啟 Ingress，呼叫端連到 ACA 的入口（本專案設定為埠 `80`），再由 Envoy 轉發至容器的 Target Port（`stock-data-app` 為 `8091`，`data-supplier-app` 為 `8090`）。請勿把「呼叫用的埠」和「容器監聽的埠」混為一談。
 * **正確做法**：
   * 在 Java 程式碼中將連接埠改為 `@Value("${service.xxx.port}")` 動態注入。
-  * 本地配置 `8091` / `8090`，雲端環境則配置 `80`（或省略連接埠）。
+  * 本機容器互叫時配置 `8091`／`8090`；ACA 部署時，呼叫端配置 `80`，目標 App 的 `--target-port` 仍維持容器實際監聽的 `8091`／`8090`。
 
 ### 4. 內部微服務設定 `min-replicas 0` 導致冷啟動超時與找不到複本
 * **錯誤現象**：存取網頁時後端回應 `Could not find a replica for this app`，或前端等待超過 60 秒報錯。
