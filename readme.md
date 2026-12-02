@@ -4,6 +4,18 @@
 US Stock Heatmap Link: https://ui-app.blackstone-fcaa9eac.westus2.azurecontainerapps.io/us/heatmap<br>
 Video Back-End Demonstration: https://vimeo.com/manage/videos/1115271799<br>
 
+## Azure Cloud Deployment Experience
+
+I used Microsoft Azure to deploy the project's containerized services and manage cloud resources through the Azure Portal. The deployment included:
+
+- **Azure Container Apps:** Hosted the `ui-app`, `stock-data-app`, and `data-supplier-app` services.
+- **Azure Container Apps Environment:** Provided the managed environment for the container apps.
+- **Azure SQL Database:** Stored audit logs from the GitHub Actions workflow, including sync status, records processed, and execution duration.
+
+This work gave me hands-on experience with container-based cloud deployment and Azure resource management.
+
+![Azure Portal showing Azure SQL Database and Container Apps resources](projectPreview/AzureDeployment.png)
+
 **Step of Deploying Application**
 ===============================
 0. Prerequisites:
@@ -108,9 +120,3 @@ Docker-Compose manages the connections between the Dockerfiles of three microser
 
 Candlestick chart for a specific stock, illustrating its historical trends</br>
 ![App Preview](projectPreview/CandleStickPreview.png)
-
-Remarks: <br>
-# DNS cloudflare domain setting for gcp<br>
-add the script below in the path "ui/src/main/resources/application.yml" & "docker-compose.yml": <br>
-URL: https://ui-app.blackstone-fcaa9eac.westus2.azurecontainerapps.io/us/heatmap
-
